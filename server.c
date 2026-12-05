@@ -6,12 +6,15 @@
  */
 
 #include <arpa/inet.h>
+#include <errno.h>
 #include <netinet/in.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
+
+#include "colors.h"
 
 #define BUF_SIZE 1024
 #define END_MARKER "<<END>>\n"
@@ -37,21 +40,21 @@ int main(int argc, char *argv[]) {
 
     int port = atoi(argv[1]);
     if (port <= 0 || port > 65535) {
-        fprintf(stderr, "Invalid port number: %s\n", argv[1]);
+        fprintf(stderr, C_RED "Error: Invalid port number: %s" C_RESET "\n", argv[1]);
         return 1;
     }
 
     /* 1. Create TCP socket */
     int server_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (server_fd < 0) {
-        perror("socket");
+        fprintf(stderr, C_RED "Error: socket: %s" C_RESET "\n", strerror(errno));
         return 1;
     }
 
     /* 2. Allow quick port reuse after server restart */
     int opt = 1;
     if (setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt)) < 0) {
-        perror("setsockopt");
+        fprintf(stderr, C_RED "Error: setsockopt: %s" C_RESET "\n", strerror(errno));
         close(server_fd);
         return 1;
     }
@@ -64,19 +67,19 @@ int main(int argc, char *argv[]) {
     server_addr.sin_port = htons((uint16_t)port);
 
     if (bind(server_fd, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
-        perror("bind");
+        fprintf(stderr, C_RED "Error: bind: %s" C_RESET "\n", strerror(errno));
         close(server_fd);
         return 1;
     }
 
     /* 4. Start listening with backlog 5 */
     if (listen(server_fd, 5) < 0) {
-        perror("listen");
+        fprintf(stderr, C_RED "Error: listen: %s" C_RESET "\n", strerror(errno));
         close(server_fd);
         return 1;
     }
 
-    printf("SERVER waiting for CLIENT on port %d...\n", port);
+    printf(C_CYAN "SERVER waiting for CLIENT on port %d..." C_RESET "\n", port);
 
     /* 5. Main accept loop: handle one client at a time */
     while (1) {
@@ -84,20 +87,22 @@ int main(int argc, char *argv[]) {
         socklen_t client_len = sizeof(client_addr);
         int client_fd = accept(server_fd, (struct sockaddr *)&client_addr, &client_len);
         if (client_fd < 0) {
-            perror("accept");
+            fprintf(stderr, C_RED "Error: accept: %s" C_RESET "\n", strerror(errno));
             continue;
         }
 
         char client_ip[INET_ADDRSTRLEN];
         inet_ntop(AF_INET, &client_addr.sin_addr, client_ip, sizeof(client_ip));
-        printf("Client connected: %s\n", client_ip);
+        printf(C_GREEN "Client connected: %s" C_RESET "\n", client_ip);
 
         /* 6. Command loop for the connected client */
         char cmd[BUF_SIZE];
         while (1) {
             ssize_t n = recv(client_fd, cmd, sizeof(cmd) - 1, 0);
             if (n <= 0) {
-                if (n < 0) perror("recv");
+                if (n < 0) {
+                    fprintf(stderr, C_RED "Error: recv: %s" C_RESET "\n", strerror(errno));
+                }
                 break;
             }
             cmd[n] = '\0';
@@ -105,7 +110,7 @@ int main(int argc, char *argv[]) {
             /* Strip trailing newline/carriage return */
             cmd[strcspn(cmd, "\r\n")] = '\0';
 
-            printf("[client %s] %s\n", client_ip, cmd);
+            printf(C_YELLOW "[client %s]" C_RESET " %s\n", client_ip, cmd);
 
             if (strcmp(cmd, "exit") == 0) {
                 break;
@@ -114,7 +119,7 @@ int main(int argc, char *argv[]) {
             /* Execute command and stream output back to client */
             FILE *fp = popen(cmd, "r");
             if (fp == NULL) {
-                perror("popen");
+                fprintf(stderr, C_RED "Error: popen: %s" C_RESET "\n", strerror(errno));
                 const char *err_msg = "[error running command]\n";
                 send_all(client_fd, err_msg, strlen(err_msg));
                 send_all(client_fd, END_MARKER, strlen(END_MARKER));
@@ -126,7 +131,7 @@ int main(int argc, char *argv[]) {
             size_t bytes;
             while ((bytes = fread(out, 1, sizeof(out), fp)) > 0) {
                 if (send_all(client_fd, out, bytes) < 0) {
-                    perror("send");
+                    fprintf(stderr, C_RED "Error: send: %s" C_RESET "\n", strerror(errno));
                     break;
                 }
                 total_read += bytes;
@@ -141,7 +146,7 @@ int main(int argc, char *argv[]) {
         }
 
         close(client_fd);
-        printf("Client disconnected: %s\n", client_ip);
+        printf(C_YELLOW "Client disconnected: %s" C_RESET "\n", client_ip);
     }
 
     close(server_fd);

@@ -5,10 +5,10 @@ CFLAGS = -Wall
 
 all: server client
 
-server: server.c
+server: server.c colors.h
 	$(CC) $(CFLAGS) -o server server.c
 
-client: client.c
+client: client.c colors.h
 	$(CC) $(CFLAGS) -o client client.c
 
 clean:

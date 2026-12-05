@@ -2,7 +2,7 @@
 
 ## Aim
 
-To demonstrate client-server communication and remote command execution over TCP/IP sockets using standard POSIX C, without any external libraries.
+To demonstrate client-server communication and remote command execution over TCP/IP sockets using standard POSIX C, without any external libraries. Terminal output is coloured with ANSI escape codes.
 
 ---
 
